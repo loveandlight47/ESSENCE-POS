@@ -903,17 +903,17 @@ const dailyCommission = dailySales.reduce(
           subtitle={`Your commission rate: ${staffProfile.commission_rate ?? staffProfile.commissionRate ?? 30}%`}
         >
           <div className="metrics">
-            <Metric
-              icon={ReceiptText}
-              label="My Total Service Sales"
-              value={money(allSales)}
-            />
-            <Metric
-              icon={Wallet}
-              label="My Total Commission"
-              value={money(allCommission)}
-            />
-          </div>
+  <Metric
+    icon={ReceiptText}
+    label="Today's Service Sales"
+    value={money(dailyTotalSales)}
+  />
+  <Metric
+    icon={Wallet}
+    label="Today's Commission"
+    value={money(dailyCommission)}
+  />
+</div>
         </Panel>
 
         <Panel
