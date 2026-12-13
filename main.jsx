@@ -857,7 +857,19 @@ if (active) setSales(staffSales);
   (sum, item) => sum + (getAmount(item) * 0.925),
   0
 );
+const dailySales = sales.filter(item =>
+  String(getDate(item)).slice(0, 10) === today()
+);
 
+const dailyTotalSales = dailySales.reduce(
+  (sum, item) => sum + (getAmount(item) * 0.925),
+  0
+);
+
+const dailyCommission = dailySales.reduce(
+  (sum, item) => sum + getCommission(item),
+  0
+);
   const totalCommission = monthlySales.reduce(
     (sum, item) => sum + getCommission(item),
     0
