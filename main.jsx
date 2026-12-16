@@ -114,14 +114,15 @@ customer_name: s.customerName,
     if (saleError) throw saleError;
 
     const saleItems = s.items.map(i => ({
-      sale_id: saleRow.id,
-      staff_id: i.staffId,
-      service_name: i.serviceName,
-      quantity: i.quantity,
-      unit_price: i.unitPrice,
-      commission_rate: i.commissionRate,
-      commission_amount: i.commissionAmount
-    }));
+  sale_id: saleRow.id,
+  staff_id: i.staffId,
+  staff_name: i.staffName,
+  service_name: i.serviceName,
+  quantity: i.quantity,
+  unit_price: i.unitPrice,
+  commission_rate: i.commissionRate,
+  commission_amount: i.commissionAmount
+}));
 
     const { error: itemsError } = await supabase
       .from("pos_sale_items")
@@ -224,7 +225,24 @@ const loadSales = async () => {
     console.error("Could not load sale items:", itemsError);
     return;
   }
+const { data: staffData, error: staffError } = await supabase
+  .from("staff_profiles")
+  .select("id, display_name")
+  .eq("role", "staff");
 
+if (!active) return;
+
+if (staffError) {
+  console.error("Could not load staff names:", staffError);
+  return;
+}
+
+const staffById = Object.fromEntries(
+  (staffData || []).map(person => [
+    person.id,
+    person.display_name
+  ])
+);
   const loadedSales = (salesData || []).map(s => ({
     id: s.id,
     receiptNo: s.receipt_no,
@@ -241,9 +259,10 @@ const loadSales = async () => {
     items: (itemsData || [])
       .filter(i => i.sale_id === s.id)
       .map(i => ({
-        id: i.id,
-        staffId: i.staff_id,
-        serviceName: i.service_name,
+  id: i.id,
+  staffId: i.staff_id,
+  staffName: i.staff_name || staffById[i.staff_id] || "—",
+  serviceName: i.service_name,
         quantity: Number(i.quantity || 1),
         unitPrice: Number(i.unit_price || 0),
         commissionRate: Number(i.commission_rate || 0),
@@ -1075,6 +1094,24 @@ function History({sales,search,setSearch,date,setDate,exportIt,remove}) {
   const [managerPassword,setManagerPassword] = useState("");
   const [deleteError,setDeleteError] = useState("");
   const [deleting,setDeleting] = useState(false);
+  const dailyTotals = Object.values(
+  sales.reduce((groups, sale) => {
+    const day = String(sale.date || "").slice(0, 10);
+
+    if (!groups[day]) {
+      groups[day] = {
+        date: day,
+        total: 0,
+        transactions: 0
+      };
+    }
+
+    groups[day].total += Number(sale.total || 0);
+    groups[day].transactions += 1;
+
+    return groups;
+  }, {})
+).sort((a, b) => b.date.localeCompare(a.date));
 
   const confirmDelete = async (event) => {
     event.preventDefault();
@@ -1120,7 +1157,28 @@ function History({sales,search,setSearch,date,setDate,exportIt,remove}) {
           <Download size={15}/> Export CSV
         </button>
       </div>
+      
+<div style={{marginBottom: "24px"}}>
+  <h3>Daily Sales Summary</h3>
 
+  <Table headers={["Date","Total Daily Sales","Transactions"]}>
+    {dailyTotals.map(day => (
+      <tr key={day.date}>
+        <td>{day.date}</td>
+        <td>{money(day.total)}</td>
+        <td>{day.transactions}</td>
+      </tr>
+    ))}
+
+    {!dailyTotals.length && (
+      <tr>
+        <td colSpan="3" className="empty">
+          No daily sales available.
+        </td>
+      </tr>
+    )}
+  </Table>
+</div>
       <Table headers={["Receipt","Date","Customer","Total","Payment","Actions"]}>
         {sales.map(s=><tr key={s.id}>
           <td>{s.receiptNo}</td>
