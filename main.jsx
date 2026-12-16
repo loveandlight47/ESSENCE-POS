@@ -128,7 +128,7 @@ customer_name: s.customerName,
       .from("pos_sale_items")
       .insert(saleItems);
 
-    if (itemsError) {
+    if (itemsError) {m
       await supabase
         .from("pos_sales")
         .delete()
@@ -871,7 +871,21 @@ if (active) setSales(staffSales);
   const monthlySales = sales.filter(item =>
     String(getDate(item)).startsWith(month)
   );
+const groupedMonthlySales = Object.values(
+  monthlySales.reduce((groups, item) => {
+    const date = String(getDate(item)).slice(0, 10);
 
+    if (!groups[date]) {
+      groups[date] = {
+        date,
+        items: []
+      };
+    }
+
+    groups[date].items.push(item);
+    return groups;
+  }, {})
+).sort((a, b) => b.date.localeCompare(a.date));
   const totalSales = monthlySales.reduce(
   (sum, item) => sum + (getAmount(item) * 0.925),
   0
@@ -890,19 +904,19 @@ const dailyCommission = dailySales.reduce(
   0
 );
   const totalCommission = monthlySales.reduce(
-    (sum, item) => sum + getCommission(item),
-    0
-  );
+  (sum, item) => sum + getCommission(item),
+  0
+);
 
-  const allSales = sales.reduce(
-    (sum, item) => sum + getAmount(item),
-    0
-  );
+const allSales = sales.reduce(
+  (sum, item) => sum + getAmount(item),
+  0
+);
 
-  const allCommission = sales.reduce(
-    (sum, item) => sum + getCommission(item),
-    0
-  );
+const allCommission = sales.reduce(
+  (sum, item) => sum + getCommission(item),
+  0
+);
 
   return (
     <div className="shell">
@@ -984,20 +998,33 @@ const dailyCommission = dailySales.reduce(
               "Amount",
               "Commission"
             ]}>
-              {monthlySales.map((item, index) => {
-                const sale = getSale(item);
+              {groupedMonthlySales.map(day => (
+  <React.Fragment key={day.date}>
+    <tr>
+      <td colSpan="6" style={{
+        background: "#edf2ed",
+        fontWeight: "bold"
+      }}>
+        {day.date}
+      </td>
+    </tr>
 
-                return (
-                  <tr key={item.id || index}>
-                    <td>{getDate(item)}</td>
-                    <td>{sale.receipt_no || sale.receiptNo || "—"}</td>
-                    <td>{item.service_name || item.serviceName || "Service"}</td>
-                    <td>{item.quantity || 1}</td>
-                    <td>{money(getAmount(item) * 0.925)}</td>
-                    <td>{money(getCommission(item))}</td>
-                  </tr>
-                );
-              })}
+    {day.items.map((item, index) => {
+      const sale = getSale(item);
+
+      return (
+        <tr key={item.id || `${day.date}-${index}`}>
+          <td>{getDate(item)}</td>
+          <td>{sale.receipt_no || sale.receiptNo || "—"}</td>
+          <td>{item.service_name || item.serviceName || "Service"}</td>
+          <td>{item.quantity || 1}</td>
+          <td>{money(getAmount(item) * 0.925)}</td>
+          <td>{money(getCommission(item))}</td>
+        </tr>
+      );
+    })}
+  </React.Fragment>
+))}
 
               {!monthlySales.length && (
                 <tr>
