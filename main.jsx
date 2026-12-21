@@ -821,7 +821,9 @@ function StaffPortal({ staffSession, staffProfile, onLogout }) {
     date: sale.sale_date,
     receipt_no: sale.receipt_no,
     customer_name: sale.customer_name,
-    payment_method: sale.payment_method
+    payment_method: sale.payment_method,
+    sale_subtotal: Number(sale.subtotal || 0),
+    sale_discount: Number(sale.discount || 0)
   }))
 );
 
@@ -854,16 +856,28 @@ if (active) setSales(staffSales);
   const getAmount = item =>
     Number(item.unit_price || item.amount || 0) *
     Number(item.quantity || 1);
+  
+  const getDiscountedAmount = item => {
+  const amount = getAmount(item);
+  const subtotal = Number(item.sale_subtotal || 0);
+  const discount = Number(item.sale_discount || 0);
+
+  const allocatedDiscount = subtotal > 0
+    ? discount * amount / subtotal
+    : 0;
+
+  return Math.max(0, amount - allocatedDiscount);
+};
 
   const getCommission = item => {
-  const amount = getAmount(item);
-  const vat = amount * 0.075;
-  const amountAfterVat = amount - vat;
+  const amountAfterDiscount = getDiscountedAmount(item);
+  const amountAfterVat = amountAfterDiscount * 0.925;
+
   const rate =
-  Number(item.commission_rate) ||
-  Number(staffProfile.commission_rate) ||
-  Number(staffProfile.commissionRate) ||
-  30;
+    Number(item.commission_rate) ||
+    Number(staffProfile.commission_rate) ||
+    Number(staffProfile.commissionRate) ||
+    30;
 
   return amountAfterVat * rate / 100;
 };
@@ -887,7 +901,7 @@ const groupedMonthlySales = Object.values(
   }, {})
 ).sort((a, b) => b.date.localeCompare(a.date));
   const totalSales = monthlySales.reduce(
-  (sum, item) => sum + (getAmount(item) * 0.925),
+  (sum, item) => sum + (getDiscountedAmount(item) * 0.925),
   0
 );
 const dailySales = sales.filter(item =>
@@ -895,7 +909,7 @@ const dailySales = sales.filter(item =>
 );
 
 const dailyTotalSales = dailySales.reduce(
-  (sum, item) => sum + (getAmount(item) * 0.925),
+  (sum, item) => sum + (getDiscountedAmount(item) * 0.925),
   0
 );
 
@@ -909,7 +923,7 @@ const dailyCommission = dailySales.reduce(
 );
 
 const allSales = sales.reduce(
-  (sum, item) => sum + getAmount(item),
+  (sum, item) => sum + (getDiscountedAmount(item) * 0.925),
   0
 );
 
@@ -1293,6 +1307,9 @@ function Services({services,save,flash}) {
 }
 function Staff({ staff, sales, onStatusChange }) {
   const [busyId, setBusyId] = useState("");
+  const [selectedMonth, setSelectedMonth] = useState(
+  new Date().toISOString().slice(0, 7)
+);
 
   const revenue = person =>
     sales.reduce(
@@ -1310,6 +1327,45 @@ function Staff({ staff, sales, onStatusChange }) {
       0
     );
 
+  const commissionTotal = (person, monthOnly = false) =>
+  sales.reduce((sum, sale) => {
+    const saleDate = String(sale.date || "");
+
+    if (monthOnly && !saleDate.startsWith(selectedMonth)) {
+      return sum;
+    }
+
+    const items = (sale.items || []).filter(
+      item => item.staffId === person.id
+    );
+
+    const saleSubtotal = Number(sale.subtotal || 0);
+    const discount = Number(sale.discount || 0);
+
+    return sum + items.reduce((total, item) => {
+      const amount =
+        Number(item.unitPrice || 0) *
+        Number(item.quantity || 1);
+
+      const allocatedDiscount = saleSubtotal > 0
+        ? discount * amount / saleSubtotal
+        : 0;
+
+      const afterDiscount = Math.max(
+        0,
+        amount - allocatedDiscount
+      );
+
+      const afterVat = afterDiscount * 0.925;
+
+      const rate = Number(
+        item.commissionRate ?? person.commissionRate ?? 30
+      );
+
+      return total + afterVat * rate / 100;
+    }, 0);
+  }, 0);
+  
   const changeStatus = async person => {
     setBusyId(person.id);
 
@@ -1325,13 +1381,25 @@ function Staff({ staff, sales, onStatusChange }) {
       title="Staff & Commission"
       subtitle="Manage staff account status and view historical service sales. Inactive staff remain in your records."
     >
+      <div className="filters">
+  <Field label="Select commission month">
+    <input
+      type="month"
+      value={selectedMonth}
+      onChange={e => setSelectedMonth(e.target.value)}
+    />
+  </Field>
+</div>
+
       <Table headers={[
-        "Staff member",
-        "Commission rate",
-        "Service sales",
-        "Status",
-        "Action"
-      ]}>
+  "Staff member",
+  "Commission rate",
+  "Service sales",
+  "Monthly commission",
+  "All-time commission",
+  "Status",
+  "Action"
+]}>
         {staff.map(person => {
           const isActive = person.active !== false;
 
@@ -1340,6 +1408,9 @@ function Staff({ staff, sales, onStatusChange }) {
               <td>{person.name}</td>
               <td>{person.commissionRate}%</td>
               <td>{money(revenue(person))}</td>
+            <td>{money(commissionTotal(person, true))}</td>
+<td>{money(commissionTotal(person))}</td>
+
               <td>
                 <span className={isActive ? "status-active" : "status-inactive"}>
                   {isActive ? "Active" : "Inactive"}
@@ -1365,7 +1436,7 @@ function Staff({ staff, sales, onStatusChange }) {
 
         {!staff.length && (
           <tr>
-            <td colSpan="5" className="empty">
+            <td colSpan="7" className="empty">
               No staff accounts found. Create a staff login account below.
             </td>
           </tr>
