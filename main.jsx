@@ -227,8 +227,7 @@ const loadSales = async () => {
   }
 const { data: staffData, error: staffError } = await supabase
   .from("staff_profiles")
-  .select("id, display_name")
-  .eq("role", "staff");
+  .select("id, display_name");
 
 if (!active) return;
 
