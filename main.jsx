@@ -128,7 +128,7 @@ customer_name: s.customerName,
       .from("pos_sale_items")
       .insert(saleItems);
 
-    if (itemsError) {m
+    if (itemsError) {
       await supabase
         .from("pos_sales")
         .delete()
