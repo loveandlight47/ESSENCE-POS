@@ -242,10 +242,6 @@ const staffById = Object.fromEntries(
     person.display_name
   ])
 );
-console.log("STAFF LOOKUP CHECK:", {
-  staffId: "99db2913-152e-420d-bb3a-3be6a60d1344",
-  matchedName: staffById["99db2913-152e-420d-bb3a-3be6a60d1344"]
-});
   const loadedSales = (salesData || []).map(s => ({
     id: s.id,
     receiptNo: s.receipt_no,
