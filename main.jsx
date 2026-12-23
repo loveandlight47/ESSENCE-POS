@@ -279,7 +279,7 @@ const staffById = Object.fromEntries(
   return () => {
     active = false;
   };
-}, []);
+}, [managerUnlocked]);
 
 
 const handleStaffLogin = async (event) => {
