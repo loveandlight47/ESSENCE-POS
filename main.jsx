@@ -1310,16 +1310,15 @@ function Services({services,save,flash}) {
 }
 function Staff({ staff, sales, onStatusChange }) {
   const [busyId, setBusyId] = useState("");
-  console.log("STAFF COMMISSION CHECK:", {
+  const [selectedMonth, setSelectedMonth] = useState(
+  new Date().toISOString().slice(0, 7)
+);
+console.log("STAFF COMMISSION CHECK:", {
   selectedMonth,
   salesCount: sales.length,
   latestSaleDate: sales[0]?.date,
   latestSaleItems: sales[0]?.items
 });
-  const [selectedMonth, setSelectedMonth] = useState(
-  new Date().toISOString().slice(0, 7)
-);
-
   const revenue = person =>
     sales.reduce(
       (sum, sale) =>
