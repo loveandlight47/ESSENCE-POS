@@ -268,7 +268,11 @@ const staffById = Object.fromEntries(
         commissionAmount: Number(i.commission_amount || 0)
       }))
   }));
-
+console.log("COMMISSION DATA CHECK:", {
+  salesCount: loadedSales.length,
+  latestSaleDate: loadedSales[0]?.date,
+  latestSaleItems: loadedSales[0]?.items
+});
   setSales(loadedSales);
   localStorage.setItem(KEYS.sales, JSON.stringify(loadedSales));
 };
