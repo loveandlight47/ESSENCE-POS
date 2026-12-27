@@ -14,7 +14,6 @@ function csvDownload(rows) {
   const blob = new Blob(["\uFEFF"+csv], {type:"text/csv;charset=utf-8"});
   const url = URL.createObjectURL(blob), a = document.createElement("a");
   a.href = url; a.download = "essence-salon-sales.csv"; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
-}
 function App() {
   const [page,setPage] = useState("New Sale");
   const isStaffPortal =
@@ -37,6 +36,7 @@ const [staffCreateError, setStaffCreateError] = useState("");
 const [managerUnlocked,setManagerUnlocked] = useState(false);
 const [managementTab,setManagementTab] = useState("Dashboard");
   const [sales,setSales] = useState(()=>read(KEYS.sales,[]));
+  const [commissionDebug, setCommissionDebug] = useState(null);
   const [staff,setStaff] = useState([]);
   const [services,setServices] = useState(()=>read(KEYS.services,[]).map(s=>({...s,id:s.id||uid(),price:Number(s.price)||0})));
   const [notice,setNotice] = useState(""), [search,setSearch] = useState(""), [dateFilter,setDateFilter] = useState(today());
@@ -268,10 +268,10 @@ const staffById = Object.fromEntries(
         commissionAmount: Number(i.commission_amount || 0)
       }))
   }));
-console.log("COMMISSION DATA CHECK:", {
+setCommissionDebug({
   salesCount: loadedSales.length,
-  latestSaleDate: loadedSales[0]?.date,
-  latestSaleItems: loadedSales[0]?.items
+  latestSaleDate: loadedSales[0]?.date || "No sales found",
+  latestSaleItems: loadedSales[0]?.items || []
 });
   setSales(loadedSales);
   localStorage.setItem(KEYS.sales, JSON.stringify(loadedSales));
@@ -1310,6 +1310,12 @@ function Services({services,save,flash}) {
 }
 function Staff({ staff, sales, onStatusChange }) {
   const [busyId, setBusyId] = useState("");
+  console.log("STAFF COMMISSION CHECK:", {
+  selectedMonth,
+  salesCount: sales.length,
+  latestSaleDate: sales[0]?.date,
+  latestSaleItems: sales[0]?.items
+});
   const [selectedMonth, setSelectedMonth] = useState(
   new Date().toISOString().slice(0, 7)
 );
@@ -1361,9 +1367,9 @@ function Staff({ staff, sales, onStatusChange }) {
 
       const afterVat = afterDiscount * 0.925;
 
-      const rate = Number(
-        item.commissionRate ?? person.commissionRate ?? 30
-      );
+      const rate = Number(item.commissionRate) > 0
+  ? Number(item.commissionRate)
+  : Number(person.commissionRate || 30);
 
       return total + afterVat * rate / 100;
     }, 0);
