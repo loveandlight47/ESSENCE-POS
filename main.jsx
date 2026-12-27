@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import "./style.css";
+import "./Style.css";
 import { createRoot } from "react-dom/client";
 import { LayoutDashboard, ShoppingCart, ReceiptText, Users, Scissors, Download, Plus, Trash2, Printer, Search, Pencil, X, Check, Wallet, Percent, CalendarDays, RotateCcw, FileSpreadsheet } from "lucide-react";
 import { supabase } from "./supabase";
