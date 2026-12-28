@@ -1497,7 +1497,12 @@ function MonthlyReports({sales,staff}) {
   filtered.forEach(s=>(s.items||[]).filter(i=>i.staffId===p.id).forEach(i=>{
    const line = Number(i.unitPrice||0)*Number(i.quantity||0);
    salesTotal += line;
-   commissionTotal += Number(i.commissionAmount??(line*Number(i.commissionRate||p.commissionRate||0)/100));
+   const commissionBeforeVat = Number(
+  i.commissionAmount ??
+  (line * Number(i.commissionRate || p.commissionRate || 0) / 100)
+);
+
+commissionTotal += commissionBeforeVat * 0.925;
   }));
   return {...p,salesTotal,commissionTotal};
  });
