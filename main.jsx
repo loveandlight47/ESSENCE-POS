@@ -217,9 +217,14 @@ const loadSales = async () => {
     return;
   }
 
-  const { data: itemsData, error: itemsError } = await supabase
+  let itemsData = [];
+const pageSize = 1000;
+
+for (let from = 0; ; from += pageSize) {
+  const { data: page, error: itemsError } = await supabase
     .from("pos_sale_items")
-    .select("*");
+    .select("*")
+    .range(from, from + pageSize - 1);
 
   if (!active) return;
 
@@ -227,6 +232,11 @@ const loadSales = async () => {
     console.error("Could not load sale items:", itemsError);
     return;
   }
+
+  itemsData.push(...(page || []));
+
+  if (!page || page.length < pageSize) break;
+}
 const { data: staffData, error: staffError } = await supabase
   .from("staff_profiles")
   .select("id, display_name");
