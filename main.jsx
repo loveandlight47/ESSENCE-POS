@@ -790,6 +790,9 @@ if (page === "Management" && !managerUnlocked) {
 }
 function StaffPortal({ staffSession, staffProfile, onLogout }) {
   const [sales, setSales] = useState([]);
+  
+const [bookingSurcharges, setBookingSurcharges] = useState([]);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [month, setMonth] = useState(
@@ -842,7 +845,14 @@ function StaffPortal({ staffSession, staffProfile, onLogout }) {
   }))
 );
 
-if (active) setSales(staffSales);
+if (active) {
+  setSales(staffSales);
+  setBookingSurcharges(
+    Array.isArray(data?.bookingSurcharges)
+      ? data.bookingSurcharges
+      : []
+  );
+}
       } catch (err) {
         console.error("MY SALES ERROR:", err);
         if (active) {
@@ -946,7 +956,16 @@ const allCommission = sales.reduce(
   (sum, item) => sum + getCommission(item),
   0
 );
+const monthlyBookingSurcharges = bookingSurcharges.filter(
+  item => String(item.booking_date || "").startsWith(month)
+);
 
+const monthlySurchargeTotal = monthlyBookingSurcharges.reduce(
+  (sum, item) => sum + Number(item.amount || 0),
+  0
+);
+
+const netMonthlyCommission = totalCommission - monthlySurchargeTotal;
   return (
     <div className="shell">
       <main className="main">
@@ -998,16 +1017,48 @@ const allCommission = sales.reduce(
               value={money(totalSales)}
             />
             <Metric
-              label="Monthly Commission"
-              value={money(totalCommission)}
-            />
+  label="Commission Before Deductions"
+  value={money(totalCommission)}
+/>
+<Metric
+  label="Booking Surcharges"
+  value={money(monthlySurchargeTotal)}
+/>
+<Metric
+  label="Net Commission"
+  value={money(netMonthlyCommission)}
+/>
             <Metric
               label="Services Recorded"
               value={monthlySales.length}
             />
           </div>
         </Panel>
+<Panel
+  title="My Booking Surcharges"
+  subtitle="Your booking deductions and the reasons recorded by management."
+>
+  <div className="metrics">
+    <Metric
+      label="Total Booking Surcharges This Month"
+      value={money(monthlySurchargeTotal)}
+    />
+  </div>
 
+  {bookingSurcharges.length === 0 ? (
+    <p>No booking surcharges recorded.</p>
+  ) : (
+    <Table headers={["Booking Date", "Reason", "Amount"]}>
+      {bookingSurcharges.map(item => (
+        <tr key={item.id}>
+          <td>{item.booking_date}</td>
+          <td>{item.reason}</td>
+          <td>{money(item.amount)}</td>
+        </tr>
+      ))}
+    </Table>
+  )}
+</Panel>
         <Panel
           title="My Sales History"
           subtitle="Only transactions credited to your staff account."
@@ -1322,31 +1373,89 @@ function Services({services,save,flash}) {
 }
 function Staff({ staff, sales, onStatusChange }) {
   const [busyId, setBusyId] = useState("");
+  const [bookingSurcharges, setBookingSurcharges] = useState([]);
+const [surchargeLoading, setSurchargeLoading] = useState(true);
+  const [surchargeStaffId, setSurchargeStaffId] = useState("");
+const [surchargeAmount, setSurchargeAmount] = useState("");
+const [surchargeReason, setSurchargeReason] = useState("");
+const [surchargeDate, setSurchargeDate] = useState(
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 10)
+);
+const [surchargeSaving, setSurchargeSaving] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(
   new Date().toISOString().slice(0, 7)
 );
+  const [selectedYear, setSelectedYear] = useState(
+  String(new Date().getFullYear())
+);
+  useEffect(() => {
+  let active = true;
+
+  const loadBookingSurcharges = async () => {
+    setSurchargeLoading(true);
+
+    const { data, error } = await supabase
+      .from("staff_booking_surcharges")
+      .select("*")
+      .order("booking_date", { ascending: false });
+
+    if (!active) return;
+
+    if (error) {
+      console.error("Could not load booking surcharges:", error);
+      setSurchargeLoading(false);
+      return;
+    }
+
+    setBookingSurcharges(data || []);
+    setSurchargeLoading(false);
+  };
+
+  loadBookingSurcharges();
+
+  return () => {
+    active = false;
+  };
+}, []);
 console.log("STAFF COMMISSION CHECK:", {
   selectedMonth,
   salesCount: sales.length,
   latestSaleDate: sales[0]?.date,
   latestSaleItems: sales[0]?.items
 });
-  const revenue = person =>
-    sales.reduce(
+  const annualRevenue = person =>
+  sales
+    .filter(sale =>
+      String(sale.date || "").startsWith(selectedYear)
+    )
+    .reduce(
       (sum, sale) =>
         sum +
         (sale.items || [])
           .filter(item => item.staffId === person.id)
-          .reduce(
-            (total, item) =>
-              total +
+          .reduce((total, item) => {
+            const amount =
               Number(item.unitPrice || 0) *
-              Number(item.quantity || 0),
-            0
-          ),
+              Number(item.quantity || 0);
+
+            const allocatedDiscount =
+              Number(sale.subtotal || 0) > 0
+                ? Number(sale.discount || 0) *
+                  amount /
+                  Number(sale.subtotal)
+                : 0;
+
+            const afterDiscount = Math.max(
+              0,
+              amount - allocatedDiscount
+            );
+
+            return total + afterDiscount * 0.925;
+          }, 0),
       0
     );
-
   const commissionTotal = (person, monthOnly = false) =>
   sales.reduce((sum, sale) => {
     const saleDate = String(sale.date || "");
@@ -1385,7 +1494,72 @@ console.log("STAFF COMMISSION CHECK:", {
       return total + afterVat * rate / 100;
     }, 0);
   }, 0);
-  
+  const bookingSurchargeTotal = (person, monthOnly = false) =>
+  bookingSurcharges
+    .filter(item =>
+      item.staff_id === person.id &&
+      (
+        !monthOnly ||
+        String(item.booking_date || "").startsWith(selectedMonth)
+      )
+    )
+    .reduce(
+      (sum, item) => sum + Number(item.amount || 0),
+      0
+    );
+  const netCommissionTotal = (person, monthOnly = false) =>
+  commissionTotal(person, monthOnly) -
+  bookingSurchargeTotal(person, monthOnly);
+  const annualCommissionTotal = person =>
+  sales
+    .filter(sale =>
+      String(sale.date || "").startsWith(selectedYear)
+    )
+    .reduce(
+      (sum, sale) =>
+        sum +
+        (sale.items || [])
+          .filter(item => item.staffId === person.id)
+          .reduce((total, item) => {
+            const line =
+              Number(item.unitPrice || 0) *
+              Number(item.quantity || 0);
+
+            const allocatedDiscount =
+              Number(sale.subtotal || 0) > 0
+                ? Number(sale.discount || 0) *
+                  line /
+                  Number(sale.subtotal)
+                : 0;
+
+            const afterDiscount = Math.max(
+              0,
+              line - allocatedDiscount
+            );
+
+            const afterVat = afterDiscount * 0.925;
+
+            const rate =
+              Number(item.commissionRate) > 0
+                ? Number(item.commissionRate)
+                : Number(person.commissionRate || 30);
+
+            return total + afterVat * rate / 100;
+          }, 0),
+      0
+    );
+
+const annualNetCommissionTotal = person =>
+  annualCommissionTotal(person) -
+  bookingSurcharges
+    .filter(item =>
+      item.staff_id === person.id &&
+      String(item.booking_date || "").startsWith(selectedYear)
+    )
+    .reduce(
+      (sum, item) => sum + Number(item.amount || 0),
+      0
+    );
   const changeStatus = async person => {
     setBusyId(person.id);
 
@@ -1395,12 +1569,119 @@ console.log("STAFF COMMISSION CHECK:", {
       setBusyId("");
     }
   };
+const saveBookingSurcharge = async () => {
+  const amount = Number(surchargeAmount);
 
+  if (!surchargeStaffId) {
+    alert("Please select a staff member.");
+    return;
+  }
+
+  if (!amount || amount <= 0) {
+    alert("Please enter a valid surcharge amount.");
+    return;
+  }
+
+  if (!surchargeReason.trim()) {
+    alert("Please enter the reason for the booking surcharge.");
+    return;
+  }
+
+  setSurchargeSaving(true);
+
+  try {
+    const { data, error } = await supabase
+      .from("staff_booking_surcharges")
+      .insert({
+        staff_id: surchargeStaffId,
+        amount,
+        reason: surchargeReason.trim(),
+        booking_date: surchargeDate
+      })
+      .select()
+      .single();
+
+    if (error) throw error;
+
+    setBookingSurcharges(previous => [data, ...previous]);
+    setSurchargeStaffId("");
+    setSurchargeAmount("");
+    setSurchargeReason("");
+
+    alert("Booking surcharge saved successfully.");
+  } catch (error) {
+    console.error("BOOKING SURCHARGE ERROR:", error);
+    alert(error.message || "Could not save booking surcharge.");
+  } finally {
+    setSurchargeSaving(false);
+  }
+};
   return (
     <Panel
       title="Staff & Commission"
       subtitle="Manage staff account status and view historical service sales. Inactive staff remain in your records."
     >
+      <div style={{
+  border: "1px solid #ddd",
+  borderRadius: "10px",
+  padding: "16px",
+  marginBottom: "20px"
+}}>
+  <h3>Record Booking Surcharge</h3>
+
+  <div className="filters">
+    <Field label="Select staff member">
+      <select
+        value={surchargeStaffId}
+        onChange={e => setSurchargeStaffId(e.target.value)}
+      >
+        <option value="">Choose staff member</option>
+        {staff.map(person => (
+          <option key={person.id} value={person.id}>
+            {person.name}
+          </option>
+        ))}
+      </select>
+    </Field>
+
+    <Field label="Booking date">
+      <input
+        type="date"
+        value={surchargeDate}
+        onChange={e => setSurchargeDate(e.target.value)}
+      />
+    </Field>
+
+    <Field label="Surcharge amount (₦)">
+      <input
+        type="number"
+        min="1"
+        step="0.01"
+        value={surchargeAmount}
+        onChange={e => setSurchargeAmount(e.target.value)}
+        placeholder="Enter amount"
+      />
+    </Field>
+
+    <Field label="Reason for deduction">
+      <input
+        type="text"
+        value={surchargeReason}
+        onChange={e => setSurchargeReason(e.target.value)}
+        placeholder="Explain the booking deduction"
+      />
+    </Field>
+  </div>
+
+  <button
+    type="button"
+    className="btn primary"
+    disabled={surchargeSaving}
+    onClick={saveBookingSurcharge}
+  >
+    {surchargeSaving ? "Saving..." : "Save Booking Surcharge"}
+  </button>
+</div>
       <div className="filters">
   <Field label="Select commission month">
     <input
@@ -1409,14 +1690,30 @@ console.log("STAFF COMMISSION CHECK:", {
       onChange={e => setSelectedMonth(e.target.value)}
     />
   </Field>
+
+  <Field label="Select annual report year">
+    <select
+      value={selectedYear}
+      onChange={e => setSelectedYear(e.target.value)}
+    >
+      {Array.from(
+        { length: 6 },
+        (_, i) => new Date().getFullYear() - i
+      ).map(year => (
+        <option key={year} value={String(year)}>
+          {year}
+        </option>
+      ))}
+    </select>
+  </Field>
 </div>
 
       <Table headers={[
   "Staff member",
   "Commission rate",
-  "Service sales",
-  "Monthly commission",
-  "All-time commission",
+  "Annual service sales",
+"Net monthly commission",
+"Net annual commission",
   "Status",
   "Action"
 ]}>
@@ -1427,9 +1724,9 @@ console.log("STAFF COMMISSION CHECK:", {
             <tr key={person.id}>
               <td>{person.name}</td>
               <td>{person.commissionRate}%</td>
-              <td>{money(revenue(person))}</td>
-            <td>{money(commissionTotal(person, true))}</td>
-<td>{money(commissionTotal(person))}</td>
+              <td>{money(annualRevenue(person))}</td>
+<td>{money(netCommissionTotal(person, true))}</td>
+<td>{money(annualNetCommissionTotal(person))}</td>
 
               <td>
                 <span className={isActive ? "status-active" : "status-inactive"}>
