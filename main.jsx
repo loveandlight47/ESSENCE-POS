@@ -1799,20 +1799,49 @@ function MonthlyReports({sales,staff}) {
   URL.revokeObjectURL(url);
  };
 
- const staffTotals = staff.map(p=>{
-  let salesTotal=0,commissionTotal=0;
-  filtered.forEach(s=>(s.items||[]).filter(i=>i.staffId===p.id).forEach(i=>{
-   const line = Number(i.unitPrice||0)*Number(i.quantity||0);
-   salesTotal += line;
-   const commissionBeforeVat = Number(
-  i.commissionAmount ??
-  (line * Number(i.commissionRate || p.commissionRate || 0) / 100)
-);
+ 
+const staffTotals = staff.map(p => {
+  let salesTotal = 0, commissionTotal = 0;
 
-commissionTotal += commissionBeforeVat * 0.925;
-  }));
-  return {...p,salesTotal,commissionTotal};
- });
+  filtered.forEach(s => {
+    (s.items || [])
+      .filter(i => i.staffId === p.id)
+      .forEach(i => {
+        const line =
+          Number(i.unitPrice || 0) *
+          Number(i.quantity || 0);
+
+        const saleSubtotal = Number(s.subtotal || 0);
+        const saleDiscount = Number(s.discount || 0);
+
+        const discountShare = saleSubtotal > 0
+          ? saleDiscount * line / saleSubtotal
+          : 0;
+
+        const discountedLine = Math.max(
+          0,
+          line - discountShare
+        );
+
+        // Service sales after allocated discount
+        salesTotal += discountedLine;
+
+        // Preserve the existing stored commission calculation
+        const commissionBeforeVat = Number(
+          i.commissionAmount ??
+          (
+            discountedLine *
+            Number(i.commissionRate || p.commissionRate || 0) / 100
+          )
+        );
+
+        commissionTotal += commissionBeforeVat * 0.925;
+      });
+  });
+
+  return { ...p, salesTotal, commissionTotal };
+});
+
 
  return <Panel title="Monthly Reports" subtitle="Review monthly sales, deductions and staff performance.">
   <div className="filters">
